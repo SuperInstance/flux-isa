@@ -1,34 +1,31 @@
 # flux-isa
 
-**FLUX Instruction Set Architecture** — a Python package providing a 256-opcode ISA with encoder, decoder, disassembler, and reference VM. Part of the [Cocapn Fleet](https://github.com/SuperInstance) constraint enforcement stack.
+**FLUX Instruction Set Architecture** — a Python package providing a 256-slot opcode table with encoder, decoder, disassembler, and reference VM. Part of the [Cocapn Fleet](https://github.com/SuperInstance) constraint enforcement stack.
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
 ---
 
 ## Overview
 
-`flux-isa` defines the canonical instruction set for FLUX, a bytecode language designed for constrained multi-agent systems. It covers the full 256-opcode space across 17 categories — from arithmetic and control flow to agent communication, tensor operations, and PLATO bridge calls.
+`flux-isa` defines a FLUX instruction set: a fixed 4-byte register machine. The table in `flux_isa.json` has 256 slots. 153 are assigned, the rest are reserved.
 
-The package ships three layers:
+**Other FLUX versions number their instructions differently.** Read [docs/OPCODES.md](docs/OPCODES.md) before moving a program between them.
+
+The package is one module with three layers:
 
 | Layer | Description |
 |---|---|
-| **Encoder** | Assembles FLUX mnemonics and operands into packed bytecode |
-| **Decoder** | Parses raw bytecode back into structured instruction objects |
-| **Disassembler** | Produces human-readable FLUX assembly from bytecode |
-| **Reference VM** | Executes FLUX bytecode for testing and specification purposes |
+| **`ISAEncoder`** | Packs an opcode and three operand bytes |
+| **`ISADecoder`** | Parses and disassembles raw bytecode |
+| **`FluxVM`** | Reference VM. It runs part of the table and silently skips the rest |
 
 ---
 
 ## Installation
 
-```bash
-pip install flux-isa
-```
-
-Or from source:
+From source (the package is not on PyPI):
 
 ```bash
 git clone https://github.com/SuperInstance/flux-isa.git
@@ -36,143 +33,77 @@ cd flux-isa
 pip install -e .
 ```
 
-**Requirements:** Python 3.10+, no mandatory runtime dependencies.
+**Requirements:** Python 3.10+. The code uses only the standard library.
 
 ---
 
 ## Quick Start
 
 ```python
-from flux_isa import Assembler, VM
+from flux_isa import ISADecoder, ISAEncoder, FluxVM
 
-# Assemble FLUX source into bytecode
-asm = Assembler()
-bytecode = asm.assemble("""
-    PUSH 42
-    TELL agent:oracle "ping"
-    HALT
-""")
+program = ISAEncoder.movi(0, 40) + ISAEncoder.movi(1, 2) \
+    + ISAEncoder.iadd(0, 0, 1) + ISAEncoder.halt()
 
-# Execute on the reference VM
-vm = VM()
-vm.load(bytecode)
+vm = FluxVM()
+vm.load(program)
 vm.run()
-```
+print(vm.registers[0])  # 42
 
-Disassemble existing bytecode:
-
-```python
-from flux_isa import Disassembler
-
-dis = Disassembler()
-print(dis.disassemble(bytecode))
-# 0x0000  PUSH    42
-# 0x0003  TELL    agent:oracle "ping"
-# 0x0010  HALT
+for line in ISADecoder().disassemble(program):
+    print(line)
 ```
 
 ---
 
 ## Instruction Set
 
-The ISA spans 256 opcodes (0x00–0xFF) divided into 17 categories.
-
-### Category Map
-
-| Range | Category | Example Opcodes |
+| Category | Numbers | Examples |
 |---|---|---|
-| `0x00–0x0F` | **Control Flow** | `HALT`, `NOP`, `JMP`, `JZ`, `JNZ`, `CALL`, `RET` |
-| `0x10–0x1F` | **Stack** | `PUSH`, `POP`, `DUP`, `SWAP`, `OVER` |
-| `0x20–0x2F` | **Arithmetic** | `ADD`, `SUB`, `MUL`, `DIV`, `MOD`, `NEG` |
-| `0x30–0x3F` | **Bitwise / Logic** | `AND`, `OR`, `XOR`, `NOT`, `SHL`, `SHR` |
-| `0x40–0x4F` | **Comparison** | `EQ`, `NEQ`, `LT`, `GT`, `LTE`, `GTE` |
-| `0x50–0x5F` | **Memory** | `LOAD`, `STORE`, `ALLOC`, `FREE` |
-| `0x60–0x6F` | **Agent Communication** | `TELL`, `ASK`, `REPLY`, `BRANCH`, `FORK`, `JOIN` |
-| `0x70–0x7F` | **Messaging** | `SEND`, `RECV`, `BCAST`, `MCAST` |
-| `0x80–0x8F` | **PLATO Bridge** | `PLATO_CALL`, `PLATO_LOAD`, `PLATO_STORE`, `PLATO_SYNC` |
-| `0x90–0x9F` | **Tensor Ops** | `TENSOR_NEW`, `TENSOR_ADD`, `TENSOR_MUL`, `MATMUL`, `REDUCE` |
-| `0xA0–0xAF` | **Constraint Checking** | `ASSERT`, `CHECK`, `ENFORCE`, `BOUND`, `SATISFY` |
-| `0xB0–0xBF` | **Security Primitives** | `SANDBOX`, `CAP`, `MEM_GUARD`, `SEAL`, `PROVE`, `AUDIT` |
-| `0xC0–0xCF` | **Type System** | `CAST`, `TYPEOF`, `INSTANCEOF`, `COERCE` |
-| `0xD0–0xDF` | **I/O** | `READ`, `WRITE`, `OPEN`, `CLOSE`, `SEEK` |
-| `0xE0–0xEF` | **Concurrency** | `LOCK`, `UNLOCK`, `WAIT`, `SIGNAL`, `YIELD` |
-| `0xF0–0xF7` | **Introspection** | `TRACE`, `DUMP`, `PROFILE`, `BACKTRACE` |
-| `0xF8–0xFF` | **Reserved / Extended** | Future use |
+| control | `0x00` to `0x76` | `NOP`, `HALT`, `YIELD`, `SLEEP`, `WAIT` |
+| data | `0x01` to `0x2C` | `MOV`, `MOVI`, `MOVI32`, `SWAP`, `ZERO` |
+| float | `0x04` to `0x1B` | `FMOV`, `FMOVI`, `FADD`, `FSUB`, `FMUL` |
+| arithmetic | `0x08` to `0x0F` | `IADD`, `ISUB`, `IMUL`, `IDIV`, `IMOD` |
+| convert | `0x1C` to `0x1D` | `ITOF`, `FTOI` |
+| bitwise | `0x20` to `0x2A` | `AND`, `OR`, `XOR`, `NOT`, `SHL` |
+| compare | `0x2D` to `0x2F` | `CMP`, `CMPU`, `FCMP` |
+| branch | `0x30` to `0x3D` | `JZ`, `JNZ`, `JEQ`, `JNE`, `JLT` |
+| memory | `0x40` to `0xFE` | `LOAD`, `STORE`, `LOADB`, `STOREB`, `LOADH` |
+| a2a | `0x50` to `0x57` | `TELL`, `ASK`, `DELEGATE`, `BROADCAST`, `RECEIVE` |
+| speculative | `0x60` to `0x66` | `CLONE`, `ROLLBACK`, `PEEK`, `COMMIT`, `ABORT` |
+| system | `0x80` to `0x87` | `SYSCALL`, `SYSCALL1`, `SYSCALL2`, `SYSCALL3`, `GETPID` |
+| vector | `0x90` to `0x98` | `VEC_ADD`, `VEC_SUB`, `VEC_MUL`, `VEC_DOT`, `VEC_LEN` |
+| agent | `0xA0` to `0xA5` | `AGENT_SELF`, `AGENT_LIST`, `AGENT_CAP`, `AGENT_STATE`, `AGENT_BIND` |
+| plato | `0xB0` to `0xB5` | `PLATO_READ`, `PLATO_WRITE`, `PLATO_SEARCH`, `PLATO_JOIN`, `PLATO_LEAVE` |
+| string | `0xC0` to `0xC7` | `STR_LEN`, `STR_CMP`, `STR_CAT`, `STR_SUB`, `STR_FIND` |
+| ml | `0xD0` to `0xD4` | `NN_LOAD`, `NN_INFER`, `NN_EMBED`, `NN_SIMILARITY`, `NN_CLASSIFY` |
+| gpu | `0xE0` to `0xE3` | `GPU_LOAD`, `GPU_STORE`, `GPU_KERNEL`, `GPU_SYNC` |
+| compute | `0xF0` to `0xF6` | `CONTRACT`, `SPLINE`, `GRADIENT`, `FILTER` |
+| temporal | `0xF3` to `0xF5` | `WCONTRACT`, `WGRADIENT`, `RECENCY_DOT` |
+| cooperation | `0xFA` to `0xFD` | `CONSENSUS`, `WITNESS`, `RECONCILE` |
+| theory | `0xFC` to `0xFF` | `ADJOIN`, `FULL_INTELLIGENCE` |
 
-### Agent Communication
-
-The agent communication category (`0x60–0x6F`) is central to FLUX's multi-agent model:
-
-```
-TELL  <agent-id> <message>   # Fire-and-forget message to agent
-ASK   <agent-id> <query>     # Synchronous request, pushes reply to stack
-REPLY <value>                # Send reply to pending ASK caller
-BRANCH <agent-id> <label>    # Conditional dispatch to another agent
-FORK  <agent-id> <entry>     # Spawn child agent at entry point
-JOIN  <agent-id>             # Wait for forked agent to complete
-```
-
-### PLATO Bridge
-
-PLATO bridge ops (`0x80–0x8F`) provide structured access to PLATO knowledge plane resources:
-
-```
-PLATO_CALL  <resource> <method>   # Invoke a PLATO method
-PLATO_LOAD  <key>                 # Load value from PLATO store
-PLATO_STORE <key> <value>         # Write value to PLATO store
-PLATO_SYNC                        # Flush pending PLATO writes
-```
-
-### Constraint Checking
-
-Constraint ops (`0xA0–0xAF`) integrate with the Cocapn Fleet enforcement stack:
-
-```
-ASSERT  <expr>              # Halt with violation if expr is false
-CHECK   <constraint-id>     # Run named constraint, push bool
-ENFORCE <policy-id>         # Apply policy to current execution context
-BOUND   <lo> <hi>           # Assert stack top is within [lo, hi]
-SATISFY <solver-id>         # Invoke constraint solver, push solution
-```
+The full list is in `flux_isa.json`.
 
 ---
 
 ## Encoding Format
 
-Each instruction is variable-width. The first byte is always the opcode. Operand widths are opcode-defined.
+Every instruction is 4 bytes. There is no file header.
 
 ```
-┌─────────┬──────────────────────────────────┐
-│ Opcode  │  Operands (0–N bytes, opcode-dep) │
-│ (1 byte)│                                  │
-└─────────┴──────────────────────────────────┘
+[opcode:1][operand_A:1][operand_B:1][operand_C:1]
 ```
 
-Immediate integers are encoded little-endian. String operands are length-prefixed (`uint16 len`, then UTF-8 bytes). Agent IDs are 8-byte fixed-width identifiers.
+16-bit values use B (low) and C (high). Jump offsets are signed and count bytes from the next instruction. `MOVI32` is listed in the table, but the VM does not run it.
 
 ---
 
 ## Reference VM
 
-The reference VM is deliberately minimal — its purpose is specification, not performance.
+The reference VM is deliberately minimal — its purpose is specification, not performance. It has 16 registers, 64 KB of memory and a step limit (`run(max_steps=10000)`).
 
-```python
-from flux_isa import VM, Trap
-
-vm = VM(
-    max_stack_depth=1024,
-    constraint_enforcement=True,   # enables ASSERT/CHECK/ENFORCE
-    sandbox_mode=True,             # restricts I/O and PLATO_* ops
-)
-
-try:
-    vm.load(bytecode)
-    vm.run()
-except Trap as t:
-    print(f"VM trapped: {t.code} at 0x{t.pc:04x}")
-```
-
-The VM exposes hooks for each instruction category, making it suitable as a base for tooling, interpreters, and constraint checkers.
+It does not implement the flag jumps (`JEQ` to `JGTU`), the float, vector or string groups, and most others. An opcode it does not run does nothing. There is no constraint checking.
 
 ---
 
@@ -184,48 +115,25 @@ The VM exposes hooks for each instruction category, making it suitable as a base
 ┌─────────────────────────────────┐
 │         Fleet Agents            │
 ├─────────────────────────────────┤
-│      Constraint Enforcer        │  ← uses ASSERT / ENFORCE / SATISFY
+│      Constraint Enforcer        │
 ├─────────────────────────────────┤
 │      PLATO Knowledge Plane      │  ← bridged via PLATO_* ops
 ├─────────────────────────────────┤
-│         flux-isa (this)         │  ← canonical ISA + reference VM
+│         flux-isa (this)         │  ← one ISA + reference VM
 └─────────────────────────────────┘
 ```
 
-All Fleet components that emit or interpret FLUX bytecode depend on `flux-isa` for the canonical opcode table and encoding spec.
+The other FLUX versions do not yet use this table. See [docs/OPCODES.md](docs/OPCODES.md).
 
 ---
 
 ## Development
 
 ```bash
-# Install with dev dependencies
-pip install -e ".[dev]"
-
-# Run tests
+pip install -e . pytest
 pytest
-
-# Run the disassembler on a binary
-python -m flux_isa.dis path/to/program.flx
-
-# Assemble a source file
-python -m flux_isa.asm path/to/program.flux -o program.flx
-```
-
-### Project Layout
-
-```
-flux_isa/
-├── opcodes.py        # Opcode table and category definitions
-├── encoder.py        # Mnemonic → bytecode
-├── decoder.py        # Bytecode → instruction objects
-├── disassembler.py   # Instruction objects → human-readable text
-├── vm/
-│   ├── core.py       # Reference VM execution loop
-│   ├── agent.py      # Agent communication handlers
-│   ├── plato.py      # PLATO bridge stubs
-│   └── constraints.py# Constraint checking runtime
-└── __main__.py       # CLI entry points
+python3 flux_isa.py                  # small demo
+python3 tools/gen_opcode_map.py      # rebuild opcode-map.json and docs/OPCODES.md
 ```
 
 ---
@@ -235,7 +143,7 @@ flux_isa/
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feat/my-change`
 3. Ensure `pytest` passes and new opcodes include encoder + decoder + VM handler
-4. Open a pull request against `master`
+4. Open a pull request against `main`
 
 New opcode proposals must include: mnemonic, encoding width, semantics prose, and a reference VM implementation.
 
@@ -243,14 +151,4 @@ New opcode proposals must include: mnemonic, encoding width, semantics prose, an
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
-
-```
-Copyright 2025 SuperInstance
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-```
+MIT — see [LICENSE](LICENSE).
