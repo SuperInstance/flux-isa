@@ -18,7 +18,7 @@ Usage:
     vm.run()
 """
 
-import json, struct, time
+import json, os, struct, time
 from typing import List, Tuple, Dict, Optional
 from dataclasses import dataclass
 
@@ -38,11 +38,9 @@ class ISADecoder:
         self.isa = self._load_isa(isa_path)
     
     def _load_isa(self, path: str = None) -> Dict:
-        if path:
-            with open(path) as f:
-                return json.load(f)
-        # Fallback: load from embedded minimal spec
-        return {"instruction_format": {"size_bytes": 4}}
+        path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "flux_isa.json")
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
     
     def decode(self, bytecode: bytes) -> Instruction:
         """Decode a single 4-byte instruction."""
@@ -89,11 +87,15 @@ class ISADecoder:
         
         if not ops:
             return ""
+
+        if isinstance(ops, str):
+            # The 0xF0-0xFF entries describe operands in prose: show raw bytes.
+            return f"{instr.operand_a}, {instr.operand_b}, {instr.operand_c}"
         
         parts = []
-        for i, op_name in enumerate(ops):
-            val = [instr.operand_a, instr.operand_b, instr.operand_c][i]
-            
+        # SYSCALL3 names four operands but an instruction holds three bytes.
+        values = [instr.operand_a, instr.operand_b, instr.operand_c]
+        for val, op_name in zip(values, ops):
             if "imm16" in op_name:
                 # Combine B and C for 16-bit immediate
                 imm = (instr.operand_c << 8) | instr.operand_b
@@ -104,7 +106,7 @@ class ISADecoder:
             elif "addr16" in op_name:
                 addr = (instr.operand_c << 8) | instr.operand_b
                 parts.append(f"0x{addr:04X}")
-            elif "Rd" in op_name or "Rs" in op_name:
+            elif op_name in ("Rd", "Rs", "Ra", "Rb"):
                 parts.append(f"R{val}")
             elif "Fd" in op_name or "Fa" in op_name or "Fb" in op_name:
                 parts.append(f"F{val}")
@@ -322,11 +324,11 @@ class FluxVM:
             self.pc = self.registers[15]
         
         elif op == 0x40:  # LOAD Rd, [Ra+offset8]
-            addr = (self.registers[b] + c) & 0xFFFF
+            addr = self._word_address(self.registers[b] + c)
             self.registers[a] = struct.unpack("I", self.memory[addr:addr+4])[0]
         
         elif op == 0x41:  # STORE Rs, [Ra+offset8]
-            addr = (self.registers[b] + c) & 0xFFFF
+            addr = self._word_address(self.registers[b] + c)
             self.memory[addr:addr+4] = struct.pack("I", self.registers[a])
         
         elif op == 0x50:  # TELL
@@ -352,6 +354,13 @@ class FluxVM:
         
         return False
     
+    def _word_address(self, address: int) -> int:
+        """Wrap to 16 bits, then require all four bytes to be inside memory."""
+        address &= 0xFFFF
+        if address + 4 > len(self.memory):
+            raise IndexError(f"word access at 0x{address:04X} runs past the end of memory")
+        return address
+
     def _set_flags(self, result: int):
         self.flags["z"] = (result & 0xFFFFFFFF) == 0
         self.flags["n"] = (result & 0x80000000) != 0
@@ -412,5 +421,9 @@ def demo():
     print(f"  Steps executed: {steps}")
     print(f"  Final state: {vm.get_state()}")
 
-if __name__ == "__main__":
+def main():
     demo()
+
+
+if __name__ == "__main__":
+    main()

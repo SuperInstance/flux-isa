@@ -1,0 +1,37 @@
+{
+  "std": {
+    "repository": "SuperInstance/flux-isa-std",
+    "commit": "ec4c000e1a2f47b765cd006eb5c8dc96ff2d8c83",
+    "files": {
+      "src/bytecode.rs": "bdbc0147625317b36e7803b2185275faa8f6c3cdfcc6dcbad9f53e006958f600",
+      "src/instruction.rs": "5442776d4ff40963fa5b5a4a093edf262a2a905a8cef6db0572a43b5c0c28db5",
+      "src/opcode.rs": "9741fb8123a555864eb7fe0855f11e37b7943edff5a7e0169a4c9c1d87d10091"
+    }
+  },
+  "edge": {
+    "repository": "SuperInstance/flux-isa-edge",
+    "commit": "4632de12f0b62fcddc5081aa5d81f65b7eeb1707",
+    "files": {
+      "src/bytecode.rs": "0f969bd2fe03f3e4ff064b48a0d595842eda3705c555826470949b745a56cff7",
+      "src/instruction.rs": "e77bfc6d8b43d2a62a01b3d51f7ca268cad0665ca02391e66c78d8991abef5b9",
+      "src/opcode.rs": "67a2da89bbb23d3999c11da0801755d60fc559870d2f0199f319de8faf163c6a"
+    }
+  },
+  "c": {
+    "repository": "SuperInstance/flux-isa-c",
+    "commit": "5cd514dac6d2ca93c2208e6c1c8942a112ccdfac",
+    "files": {
+      "include/flux.h": "83748524d9093f7f118150f18845c5184aa59cfaa324892548819a0e62d8ac98",
+      "src/bytecode.c": "b94c92b3d1a56692bb8ded7987555eb966fa0f27a3af4a4ce83642da53113610"
+    }
+  },
+  "mini": {
+    "repository": "SuperInstance/flux-isa-mini",
+    "commit": "76b0defa82d1e9d2234a4084102e9269214fae49",
+    "files": {
+      "src/encode.rs": "44b3ef71d0ecd4401063acc77dbc1df803b8e3f8306299b917e45fd29c032a6e",
+      "src/instruction.rs": "276d436ecba3492e0f3599816a6a6e60eb2d2cf76e041b0e49120e94f73c5ad4",
+      "src/opcode.rs": "9bc5bc257f475ce2336bed5c805371b3d5b711296e5648ad0ff0f04c204a45d7"
+    }
+  }
+}
