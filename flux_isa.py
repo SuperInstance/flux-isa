@@ -18,7 +18,7 @@ Usage:
     vm.run()
 """
 
-import json, os, struct, time
+import json, os, struct, time, zlib
 from typing import List, Tuple, Dict, Optional
 from dataclasses import dataclass
 
@@ -30,6 +30,59 @@ class Instruction:
     operand_c: int
     mnemonic: str = ""
     category: str = ""
+
+# The envelope around a program that says which FLUX version it is for.
+# The five versions use the same opcode numbers for different things.
+# Specification: docs/ENVELOPE.md.
+
+ENVELOPE_MAGIC = b"\x89FLX"
+ENVELOPE_VERSION = 1
+DIALECT = 1  # this version
+DIALECTS = {1: "python", 2: "std", 3: "edge", 4: "c", 5: "mini"}
+_HEADER = struct.Struct("<4sBBHII")  # magic, version, dialect, zero, length, CRC
+
+
+class EnvelopeError(ValueError):
+    """The bytes are not a sound envelope holding a program for this version."""
+
+
+def seal(program: bytes) -> bytes:
+    """Put the envelope around a program."""
+    if len(program) % 4:
+        raise ValueError("a program is a whole number of 4-byte instructions")
+    program = bytes(program)
+    head = _HEADER.pack(ENVELOPE_MAGIC, ENVELOPE_VERSION, DIALECT, 0, len(program), 0)
+    crc = zlib.crc32(program, zlib.crc32(head[4:12]))
+    return head[:12] + struct.pack("<I", crc) + program
+
+
+def open_sealed(data: bytes) -> bytes:
+    """Take a sealed program out of its envelope. Never accepts a bare program.
+
+    The CRC finds accidents, not attackers.
+    """
+    data = bytes(data)
+    if len(data) < _HEADER.size:
+        raise EnvelopeError(f"wrong length: {len(data)} bytes, the header alone is {_HEADER.size}")
+    magic, version, dialect, zero, length, crc = _HEADER.unpack_from(data)
+    if magic != ENVELOPE_MAGIC:
+        raise EnvelopeError("not a FLUX envelope")
+    if version != ENVELOPE_VERSION:
+        raise EnvelopeError(f"unsupported envelope version {version}")
+    if zero != 0:
+        raise EnvelopeError("bytes 6 and 7 of the envelope are not zero")
+    if dialect != DIALECT:
+        name = DIALECTS.get(dialect, "unknown")
+        raise EnvelopeError(f"program is for dialect {dialect} ({name}), this is {DIALECT} (python)")
+    program = data[_HEADER.size:]
+    if len(program) != length:
+        raise EnvelopeError(f"wrong length: the header says {length} bytes, {len(program)} follow")
+    if zlib.crc32(program, zlib.crc32(data[4:12])) != crc:
+        raise EnvelopeError("CRC does not match: the program is damaged")
+    if length % 4:
+        raise EnvelopeError("the payload is not a whole number of 4-byte instructions")
+    return program
+
 
 class ISADecoder:
     """Decode FLUX bytecode to instructions."""

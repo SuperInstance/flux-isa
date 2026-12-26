@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Add `seal` and `open_sealed`: an envelope that says which FLUX version a program is for. See `docs/ENVELOPE.md`. A sealed program for another version is refused.
+- Add `test-vectors/envelope.json`, shared by the five versions.
+
 ## 1.0.1
 
 - Add `opcode-map.json`, `docs/OPCODES.md` and the script that builds them.

@@ -89,13 +89,25 @@ The full list is in `flux_isa.json`.
 
 ## Encoding Format
 
-Every instruction is 4 bytes. There is no file header.
+Every instruction is 4 bytes. A bare program has no file header.
 
 ```
 [opcode:1][operand_A:1][operand_B:1][operand_C:1]
 ```
 
 16-bit values use B (low) and C (high). Jump offsets are signed and count bytes from the next instruction. `MOVI32` is listed in the table, but the VM does not run it.
+
+### Envelope
+
+The five FLUX versions use the same numbers for different things. An envelope says which version a program is for:
+
+```python
+from flux_isa import seal, open_sealed
+
+open_sealed(seal(program)) == program
+```
+
+`open_sealed` raises `EnvelopeError` for another version's program, or a damaged one. It does not take bare programs. Its CRC finds accidents, not attackers. See [docs/ENVELOPE.md](docs/ENVELOPE.md).
 
 ---
 

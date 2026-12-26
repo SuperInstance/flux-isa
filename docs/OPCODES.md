@@ -22,6 +22,11 @@ The short version:
 
 [Jump to the options](#options-for-unification).
 
+A program can now say which version it is for: see [the envelope](ENVELOPE.md).
+It renumbers nothing. It is option 1 below, with a length and a CRC added.
+Bare programs still load where they did before; only `open` insists on the
+envelope.
+
 <!-- generated: begin (tools/gen_opcode_map.py) -->
 ## Dangerous collisions
 
